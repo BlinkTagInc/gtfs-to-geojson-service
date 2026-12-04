@@ -1,31 +1,47 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useCallback, useState } from 'react';
+import { type FileRejection, useDropzone } from 'react-dropzone';
 import { ToastContainer, toast } from 'react-toastify';
-import { useDropzone, FileRejection, FileWithPath } from 'react-dropzone';
 
 import { Loading } from './Loading';
+import { type MapOptions, OptionsEditor } from './OptionsEditor';
 import SuccessMessage from './SuccessMessage';
-import { OptionsEditor } from './OptionsEditor';
-
-const defaultOptions = {
-  bufferSizeMeters: 400,
-  ignoreDuplicates: false,
-  ignoreErrors: false,
-  outputType: 'agency',
-  outputFormat: 'lines-and-stops',
-};
 
 const UploadForm = () => {
   const [url, setUrl] = useState('');
-  const [options, setOptions] = useState(
-    JSON.stringify(defaultOptions, null, 2),
-  );
+  const [options, setOptions] = useState<MapOptions>({
+    layers: ['network'],
+    groupBy: 'source',
+    bufferRadiusMeters: 400,
+  });
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
 
+  const downloadResponse = useCallback(async (response: Response) => {
+    // Convert response to a Blob
+    const blob = await response.blob();
+
+    // Create a temporary URL for the blob
+    const url = window.URL.createObjectURL(blob);
+
+    // Create a link element and trigger a download
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', 'geojson.zip');
+    document.body.appendChild(link);
+    link.click(); // Trigger the download
+    document.body.removeChild(link); // Clean up
+
+    // Revoke the object URL to free up memory
+    window.URL.revokeObjectURL(url);
+
+    setSuccess(true);
+    setUrl('');
+  }, []);
+
   const onDrop = useCallback(
-    async (acceptedFiles: FileWithPath[], rejectedFiles: FileRejection[]) => {
+    async (acceptedFiles: File[], rejectedFiles: FileRejection[]) => {
       if (rejectedFiles.length > 0) {
         toast(
           rejectedFiles
@@ -47,24 +63,14 @@ const UploadForm = () => {
       }
 
       const file = acceptedFiles[0];
+      if (!file) {
+        return;
+      }
+
       const formData = new FormData();
       formData.append('file', file);
 
-      let parsedOptions;
-      if (options) {
-        try {
-          parsedOptions = JSON.parse(options);
-        } catch (error) {
-          console.error(error);
-
-          toast('Invalid options JSON. Check the syntax and try again', {
-            type: 'error',
-          });
-          return;
-        }
-      }
-
-      formData.append('options', JSON.stringify(parsedOptions));
+      formData.append('options', JSON.stringify({ export: options }));
 
       setLoading(true);
 
@@ -85,7 +91,6 @@ const UploadForm = () => {
           );
         } else {
           await downloadResponse(response);
-          geojsonGenerationSuccess();
         }
 
         setLoading(false);
@@ -98,40 +103,18 @@ const UploadForm = () => {
         setLoading(false);
       }
     },
-    [options],
+    [options, downloadResponse],
   );
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: {
+      'application/zip': ['.zip'],
       'application/x-zip': ['.zip'],
+      'application/x-zip-compressed': ['.zip'],
     },
     maxSize: 4 * 1024 * 1024,
-    maxFiles: 1,
+    multiple: false,
   });
-
-  const downloadResponse = async (response: Response) => {
-    // Convert response to a Blob
-    const blob = await response.blob();
-
-    // Create a temporary URL for the blob
-    const url = window.URL.createObjectURL(blob);
-
-    // Create a link element and trigger a download
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', 'geojson.zip');
-    document.body.appendChild(link);
-    link.click(); // Trigger the download
-    document.body.removeChild(link); // Clean up
-
-    // Revoke the object URL to free up memory
-    window.URL.revokeObjectURL(url);
-  };
-
-  const geojsonGenerationSuccess = () => {
-    setSuccess(true);
-    setUrl('');
-  };
 
   return (
     <>
@@ -152,21 +135,6 @@ const UploadForm = () => {
                 return;
               }
 
-              let parsedOptions;
-              if (options) {
-                try {
-                  parsedOptions = JSON.parse(options);
-                } catch (error) {
-                  console.error(error);
-
-                  toast(
-                    'Invalid options JSON. Check the syntax and try again.',
-                    { type: 'error' },
-                  );
-                  return;
-                }
-              }
-
               setLoading(true);
 
               try {
@@ -175,7 +143,7 @@ const UploadForm = () => {
                   headers: {
                     'Content-Type': 'application/json',
                   },
-                  body: JSON.stringify({ url, options: parsedOptions }),
+                  body: JSON.stringify({ url, options: { export: options } }),
                 });
 
                 if (response.ok === false) {
@@ -189,7 +157,6 @@ const UploadForm = () => {
                   );
                 } else {
                   await downloadResponse(response);
-                  geojsonGenerationSuccess();
                 }
 
                 setLoading(false);
@@ -232,6 +199,7 @@ const UploadForm = () => {
               <div className="flex flex-col items-center justify-center pt-5 pb-6">
                 <input {...getInputProps()} />
                 <svg
+                  aria-hidden="true"
                   className="w-10 h-10 mb-3 text-gray-400"
                   fill="none"
                   stroke="currentColor"

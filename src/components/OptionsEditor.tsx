@@ -1,129 +1,195 @@
+import type { GroupBy, Layer } from 'gtfs-to-geojson';
+import Image from 'next/image';
+
+const layerDescriptions = {
+  network: 'Route lines and served stops in one file.',
+  'route-lines': 'One line feature per route.',
+  'shape-lines': 'Individual shapes from shapes.txt.',
+  'stop-points': 'Served stops as points.',
+  'service-areas': 'GTFS Flex zones from locations.geojson.',
+  'stop-buffers': 'A buffer around each served stop.',
+  'stop-coverage': 'Stop buffers dissolved into one feature.',
+  'route-buffers': 'A buffer around each route.',
+  'route-coverage': 'Route buffers dissolved into one feature.',
+  'bounding-box': 'A rectangle enclosing the route lines.',
+  'convex-hull': 'A convex polygon enclosing the served stops.',
+} satisfies Record<Layer, string>;
+
+const layers = Object.keys(layerDescriptions) as Layer[];
+
+export interface MapOptions {
+  groupBy: GroupBy;
+  layers: Layer[];
+  bufferRadiusMeters: number;
+}
+
 export const OptionsEditor = ({
   options,
   setOptions,
 }: {
-  options: string;
-  setOptions: (options: string) => void;
+  options: MapOptions;
+  setOptions: (options: MapOptions) => void;
 }) => {
-  // Parse the current options
-  const parsedOptions = JSON.parse(options);
-
-  const handleChange = (field: string, value: string | number) => {
-    const newOptions = {
-      ...parsedOptions,
-      [field]: value,
-    };
-    setOptions(JSON.stringify(newOptions, null, 2));
-  };
+  const nextLayer = layers.find((layer) => !options.layers.includes(layer));
 
   return (
     <>
       <div className="mt-4 flex flex-row justify-between items-center">
-        <h2 className="mb-0">GTFS-to-geojson Options</h2>
+        <h2 className="mb-0">GTFS-to-GeoJSON Options</h2>
         <a
-          href="https://github.com/BlinkTagInc/gtfs-to-geojson?tab=readme-ov-file#configuration"
+          href="https://github.com/BlinkTagInc/gtfs-to-geojson#configuration"
           target="_blank"
           className="text-sm"
+          rel="noopener"
         >
           View Documentation
         </a>
       </div>
-      
+
       <div className="mt-2 space-y-4">
-        <div>
-          <label htmlFor="outputFormat" className="block text-sm font-medium text-gray-700">
-            Output Format
-          </label>
-          <select
-            id="outputFormat"
-            className="mt-1 w-full p-2 border border-gray-300 rounded-sm"
-            value={parsedOptions.outputFormat}
-            onChange={(e) => handleChange('outputFormat', e.target.value)}
-          >
-            <option value="envelope">Envelope</option>
-            <option value="convex">Convex</option>
-            <option value="stops">Stops</option>
-            <option value="stops-buffer">Stops Buffer</option>
-            <option value="stops-dissolved">Stops Dissolved</option>
-            <option value="lines">Lines</option>
-            <option value="lines-buffer">Lines Buffer</option>
-            <option value="lines-dissolved">Lines Dissolved</option>
-            <option value="lines-and-stops">Lines and Stops</option>
-          </select>
-
-          <div className="mt-2 text-center">
-            {parsedOptions.outputFormat === 'envelope' && <div className="mt-1 text-sm">A rectangular box around route lines.</div>}
-            {parsedOptions.outputFormat === 'convex' && <div className="mt-1 text-sm">A convex polygon around route endpoints.</div>}
-            {parsedOptions.outputFormat === 'stops' && <div className="mt-1 text-sm">Stops as points.</div>}
-            {parsedOptions.outputFormat === 'stops-buffer' && <div className="mt-1 text-sm">A buffer around stops.</div>}
-            {parsedOptions.outputFormat === 'stops-dissolved' && <div className="mt-1 text-sm">A dissolved buffer around stops.</div>}
-            {parsedOptions.outputFormat === 'lines' && <div className="mt-1 text-sm">Routes as lines.</div>}
-            {parsedOptions.outputFormat === 'lines-buffer' && <div className="mt-1 text-sm">A buffer around route lines.</div>}
-            {parsedOptions.outputFormat === 'lines-dissolved' && <div className="mt-1 text-sm">A dissolved buffer around route lines.</div>}
-            {parsedOptions.outputFormat === 'lines-and-stops' && <div className="mt-1 text-sm">Both points and lines for stops and routes.</div>}
-            
-            <img src={`/examples/${parsedOptions.outputFormat}.png`} alt={parsedOptions.outputFormat} />
-            <i>Example output for <code>{parsedOptions.outputFormat}</code></i><br />
-            <a href={`/examples/${parsedOptions.outputFormat}.geojson`} download>Download Example GeoJSON</a><br />
-            <a
-              href={`https://geojson.io`}
-              className="text-blue-600 hover:text-blue-800 underline"
-              onClick={async (event) => {
-                event.preventDefault();
-                try {
-                  const response = await fetch(`/examples/${parsedOptions.outputFormat}.geojson`);
-                  if (!response.ok) {
-                    throw new Error('Failed to load example file');
-                  }
-                  const geojson = await response.json();
-                  const geojsonUrl = `https://geojson.io/#data=data:application/json,${encodeURIComponent(JSON.stringify(geojson, null, 2))}`;
-                  window.location.href = geojsonUrl;
-                } catch (error) {
-                  console.error('Error loading example:', error);
-                  alert('Failed to load example. Please try again later.');
-                }
-              }}
+        {options.layers.map((layer, index) => (
+          <div key={layer}>
+            <label
+              htmlFor={`layer-${index}`}
+              className="block text-sm font-medium text-gray-700"
             >
-              View Example on geojson.io
-            </a>
-          </div>
-        </div>
-
-        {(parsedOptions.outputFormat.includes('buffer') || parsedOptions.outputFormat.includes('dissolved')) && (
-          <>
-            <div>
-              <label htmlFor="bufferSizeMeters" className="block text-sm font-medium text-gray-700">
-                Buffer Size (meters)
-              </label>
-              <input
-                type="number"
-                id="bufferSizeMeters"
+              Output layer
+            </label>
+            <div className="flex items-center gap-2">
+              <select
+                id={`layer-${index}`}
                 className="mt-1 w-full p-2 border border-gray-300 rounded-sm"
-                value={parsedOptions.bufferSizeMeters}
-                onChange={(e) => handleChange('bufferSizeMeters', Number(e.target.value))}
-              />
+                value={layer}
+                onChange={(event) => {
+                  const updated = [...options.layers];
+                  updated[index] = event.target.value as Layer;
+                  setOptions({ ...options, layers: updated });
+                }}
+              >
+                {layers
+                  .filter(
+                    (choice) =>
+                      choice === layer || !options.layers.includes(choice),
+                  )
+                  .map((choice) => (
+                    <option key={choice} value={choice}>
+                      {choice}
+                    </option>
+                  ))}
+              </select>
+              {options.layers.length > 1 && (
+                <button
+                  type="button"
+                  className="no-style"
+                  aria-label={`Remove ${layer}`}
+                  onClick={() =>
+                    setOptions({
+                      ...options,
+                      layers: options.layers.filter(
+                        (choice) => choice !== layer,
+                      ),
+                    })
+                  }
+                >
+                  Remove
+                </button>
+              )}
             </div>
-          </>
+            <div className="mt-2 text-center">
+              <div className="text-sm">{layerDescriptions[layer]}</div>
+              <Image
+                className="mx-auto"
+                width={320}
+                height={265}
+                src={`/examples/v4/${layer}.svg`}
+                alt={`Example of the ${layer} layer`}
+              />
+              <a href={`/examples/v4/${layer}.geojson`} download>
+                Download Example GeoJSON
+              </a>
+              <br />
+              <a
+                href="https://geojson.io"
+                className="text-blue-600 hover:text-blue-800 underline"
+                onClick={async (event) => {
+                  event.preventDefault();
+                  try {
+                    const response = await fetch(
+                      `/examples/v4/${layer}.geojson`,
+                    );
+                    if (!response.ok) {
+                      throw new Error('Failed to load example file');
+                    }
+                    const geojson = await response.json();
+                    window.location.href = `https://geojson.io/#data=data:application/json,${encodeURIComponent(JSON.stringify(geojson))}`;
+                  } catch (error) {
+                    console.error('Error loading example:', error);
+                    alert('Failed to load example. Please try again later.');
+                  }
+                }}
+              >
+                View Example on geojson.io
+              </a>
+            </div>
+          </div>
+        ))}
+        {nextLayer && (
+          <button
+            type="button"
+            className="no-style"
+            onClick={() =>
+              setOptions({ ...options, layers: [...options.layers, nextLayer] })
+            }
+          >
+            Add layer
+          </button>
+        )}
+
+        {options.layers.some(
+          (layer) => layer.endsWith('-buffers') || layer.endsWith('-coverage'),
+        ) && (
+          <div>
+            <label
+              htmlFor="bufferRadiusMeters"
+              className="block text-sm font-medium text-gray-700"
+            >
+              Buffer radius (meters)
+            </label>
+            <input
+              type="number"
+              id="bufferRadiusMeters"
+              className="mt-1 w-full p-2 border border-gray-300 rounded-sm"
+              value={options.bufferRadiusMeters}
+              onChange={(event) =>
+                setOptions({
+                  ...options,
+                  bufferRadiusMeters: Number(event.target.value),
+                })
+              }
+            />
+          </div>
         )}
 
         <div>
-          <label htmlFor="outputType" className="block text-sm font-medium text-gray-700">
-            Output Type
+          <label
+            htmlFor="groupBy"
+            className="block text-sm font-medium text-gray-700"
+          >
+            Group output by
           </label>
           <select
-            id="outputType"
+            id="groupBy"
             className="mt-1 w-full p-2 border border-gray-300 rounded-sm"
-            value={parsedOptions.outputType}
-            onChange={(e) => handleChange('outputType', e.target.value)}
+            value={options.groupBy}
+            onChange={(event) =>
+              setOptions({ ...options, groupBy: event.target.value as GroupBy })
+            }
           >
-            <option value="agency">Agency</option>
-            <option value="route">Route</option>
-            <option value="shape">Shape</option>
+            <option value="source">Entire feed</option>
+            <option value="route">Route (both directions)</option>
+            <option value="route-direction">Route and direction</option>
+            <option value="shape">Shape ID</option>
           </select>
-
-          {parsedOptions.outputType === 'agency' && <div className="mt-1 text-sm">Output one geoJSON file with all routes for a single agency combined together.</div>}
-          {parsedOptions.outputType === 'route' && <div className="mt-1 text-sm">Output one geoJSON file per route and direction.</div>}
-          {parsedOptions.outputType === 'shape' && <div className="mt-1 text-sm">Output one geoJSON file per shape_id.</div>}
         </div>
       </div>
     </>

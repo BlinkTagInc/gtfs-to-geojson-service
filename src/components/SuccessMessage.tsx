@@ -3,6 +3,7 @@ const SuccessMessage = ({ clear }: { clear: () => void }) => {
     <div className="flex flex-col items-center justify-center h-full p-6">
       <div className="flex items-center justify-center w-16 h-16 bg-green-100 rounded-full">
         <svg
+          aria-hidden="true"
           className="w-12 h-12 text-green-600"
           fill="none"
           stroke="currentColor"
@@ -24,7 +25,7 @@ const SuccessMessage = ({ clear }: { clear: () => void }) => {
       <p className="mt-1 text-sm text-gray-600">
         Look for <code>geojson.zip</code> in your downloads folder.
       </p>
-      <button className="mt-2" onClick={() => clear()}>
+      <button type="button" className="mt-2" onClick={clear}>
         Generate More GeoJSON
       </button>
     </div>

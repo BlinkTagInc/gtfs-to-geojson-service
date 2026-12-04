@@ -1,17 +1,13 @@
-import { randomUUID } from 'node:crypto';
 import { createReadStream, statSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
-
-import { NextResponse } from 'next/server';
 import { track } from '@vercel/analytics/server';
-import gtfsToGeojson from 'gtfs-to-geojson';
+import { NextResponse } from 'next/server';
 import { temporaryDirectory } from 'tempy';
+import { generateGeoJSON, MAX_INPUT_SIZE } from '@/lib/generate-geojson';
 
 export const maxDuration = 300; // 5 minutes
 
 // Size limits in bytes
-const MAX_INPUT_SIZE = 100 * 1024 * 1024; // 100 MB input file
 const MAX_OUTPUT_SIZE = 500 * 1024 * 1024; // 500 MB output file
 
 // CORS headers configuration
@@ -21,22 +17,6 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Access-Control-Max-Age': '86400',
 };
-
-/**
- * Timeout wrapper for promises to prevent hanging
- */
-function withTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  errorMessage: string,
-): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error(errorMessage)), timeoutMs),
-    ),
-  ]);
-}
 
 /**
  * Validate URL file size by checking Content-Length header
@@ -100,58 +80,11 @@ export const POST = async (request: Request) => {
     await validateUrlFileSize(gtfsUrl);
 
     tempDir = temporaryDirectory();
-    const buildId = randomUUID();
-
-    // Capture errors from gtfs-to-geojson callbacks
-    const processingErrors: string[] = [];
-    const errorCapture = { lastError: null as string | null };
-
-    const gtfsPromise = gtfsToGeojson({
-      ...(options || {}),
-      agencies: [
-        {
-          url: gtfsUrl,
-        },
-      ],
-      outputPath: join(tempDir, buildId),
-      sqlitePath: ':memory:',
-      skipImport: false,
-      logLevel: 'silent',
-      zipOutput: true,
-      log: (text: string) => {
-        if (process.env.NODE_ENV === 'development') {
-          console.log(text);
-        }
-      },
-      logWarning: (text: string) => {
-        console.warn('GTFS Warning:', text);
-      },
-      logError: (text: string) => {
-        console.error('GTFS Error:', text);
-        errorCapture.lastError = text;
-        processingErrors.push(text);
-      },
-    }) as Promise<string>;
-
-    // Wrap with timeout to prevent hanging (280 seconds, leaving 20s buffer)
-    const zipFilePath = await withTimeout(
-      gtfsPromise,
-      280000,
-      'GTFS processing timed out. Try the command line version of GTFS-to-GeoJSON instead.',
+    const zipFilePath = await generateGeoJSON(
+      { url: gtfsUrl },
+      options,
+      tempDir,
     );
-
-    // Check if errors were captured during processing
-    if (errorCapture.lastError?.includes('ENOSPC')) {
-      throw new Error(
-        'Insufficient disk space. File is too large to process. Try the command line version of GTFS-to-GeoJSON instead.',
-      );
-    }
-
-    if (processingErrors.length > 0 && !zipFilePath) {
-      throw new Error(
-        `GTFS processing failed: ${errorCapture.lastError || processingErrors[0]}`,
-      );
-    }
 
     const fileStats = statSync(zipFilePath);
 
