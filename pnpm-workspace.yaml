@@ -1,0 +1,7 @@
+minimumReleaseAgeExclude:
+  - gtfs-to-geojson@4.0.3
+  - gtfs@5.0.0-beta.3
+  - react-dropzone@20.2.3
+overrides:
+  # The published bindings include generated code. Only their build uses the CLI.
+  'gtfs-realtime-bindings@3.0.0>protobufjs-cli': '-'
