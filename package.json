@@ -18,7 +18,7 @@
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
     "gtfs-to-geojson": "^4.0.3",
-    "next": "16.5.1",
+    "next": "16.5.2",
     "react": "^19",
     "react-dom": "^19",
     "react-dropzone": "^20.2.3",
